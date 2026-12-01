@@ -2,7 +2,7 @@ import hashlib
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 import httpx
@@ -12,13 +12,18 @@ from redis.exceptions import RedisError
 from backend.rate_limit import redis_client
 
 Policy = Literal["always-cheap", "always-strong", "auto"]
+GROQ_BASE = "https://api.groq.com/openai/v1"
+GROQ_TIERS = {
+    "fast": ("openai/gpt-oss-20b", 0.17, 0.36),
+    "strong": ("openai/gpt-oss-120b", 0.33, 0.71),
+}
 
 
 @dataclass(frozen=True)
 class Provider:
     name: str
     base: str
-    key: str
+    key: str = field(repr=False)
     model: str
     input_per_million: float | None = None
     output_per_million: float | None = None
@@ -39,6 +44,17 @@ def provider(tier):
     base, key, model = (
         os.getenv(prefix + field) for field in ("BASE_URL", "API_KEY", "MODEL")
     )
+    if not any((base, key, model)):
+        groq_key = os.getenv("GROQ_API_KEY")
+        if not groq_key:
+            return None
+        default_model, input_price, output_price = GROQ_TIERS[tier]
+        configured_model = os.getenv("GROQ_" + tier.upper() + "_MODEL") or default_model
+        if configured_model != default_model:
+            input_price = output_price = None
+        return Provider(
+            "groq", GROQ_BASE, groq_key, configured_model, input_price, output_price
+        )
     if not all((base, key, model)):
         return None
 
@@ -117,7 +133,15 @@ def complete(
                         json={
                             "model": config.model,
                             "messages": messages,
-                            "max_tokens": 500,
+                            **(
+                                {
+                                    "max_completion_tokens": 800,
+                                    "reasoning_effort": "low",
+                                }
+                                if config.base == GROQ_BASE
+                                and config.model.startswith("openai/gpt-oss-")
+                                else {"max_tokens": 500}
+                            ),
                             **(
                                 {"tools": tools, "tool_choice": "auto"} if tools else {}
                             ),
@@ -130,6 +154,18 @@ def complete(
                         raise httpx.RequestError("Transient provider failure")
                     response.raise_for_status()
                     data = response.json()
+                    usage = data.get("usage") or {}
+                    cost = None
+                    if (
+                        config.input_per_million is not None
+                        and config.output_per_million is not None
+                        and isinstance(usage.get("prompt_tokens"), int)
+                        and isinstance(usage.get("completion_tokens"), int)
+                    ):
+                        cost = (
+                            usage["prompt_tokens"] * config.input_per_million
+                            + usage["completion_tokens"] * config.output_per_million
+                        ) / 1_000_000
                     message = data["choices"][0]["message"]
                     content = message.get("content")
                     calls = message.get("tool_calls")
@@ -161,7 +197,8 @@ def complete(
                             "tool_calls": normalized,
                             "provider": config.name,
                             "model": config.model,
-                            "usage": data.get("usage"),
+                            "usage": usage or None,
+                            "estimated_cost_usd": cost,
                             "attempts": attempts,
                         }
                     if not isinstance(content, str) or not content.strip():
@@ -178,18 +215,6 @@ def complete(
                     TypeError,
                 ):
                     break
-                usage = data.get("usage") or {}
-                cost = None
-                if (
-                    config.input_per_million is not None
-                    and config.output_per_million is not None
-                    and isinstance(usage.get("prompt_tokens"), int)
-                    and isinstance(usage.get("completion_tokens"), int)
-                ):
-                    cost = (
-                        usage["prompt_tokens"] * config.input_per_million
-                        + usage["completion_tokens"] * config.output_per_million
-                    ) / 1_000_000
                 result = {
                     "answer": content,
                     "provider": config.name,

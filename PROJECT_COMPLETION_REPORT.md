@@ -131,3 +131,29 @@ Local source and artifacts are prepared for review. Managed-host verification an
 Live provider evaluation, continuous accuracy monitoring, MLflow, DVC, external Langfuse, and RAGAS remain open. The lightweight Docker build serves the deterministic demo and classical worker. The CPU LSTM was verified in the native Python runtime. The optional AI Docker image and managed artifact storage need stage verification.
 
 Current local endpoints are the [Vite dashboard](http://127.0.0.1:5173) when Vite is running and [FastAPI docs](http://127.0.0.1:8010/docs). No Git checkout metadata was present. Repository creation and public publication remain user-controlled.
+
+## Live Groq verification
+
+The authenticated Groq model catalog listed `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. Both produced structured tool calls. The gateway now selects these as the fast and strong defaults at `https://api.groq.com/openai/v1`. It reads the key from the API environment. A fully configured custom tier overrides the Groq defaults. The public synthetic demo still runs without a provider. [Groq model catalog and pricing](https://console.groq.com/docs/models)
+
+### Measured evaluation
+
+The local API registered an isolated test workspace and indexed one synthetic policy through MiniLM and pgvector. Only the synthetic retail data and synthetic policy were sent to Groq. All seven API cases returned HTTP 200 and their conversations were readable afterward.
+
+| Case | Expected result verified | API wall time |
+| --- | --- | ---: |
+| Cheap sales | Sales tool returned 50,446 units | 3,455 ms |
+| Strong forecast and inventory | First-day demand 26, stock 178, recommended reorder 242 | 2,019 ms |
+| Auto anomaly and scenario | Zero anomalies, adjusted lead time 8 days, reorder 354 | 2,018 ms |
+| Policy | Retrieval supported the 48-hour manager approval deadline and source 1 | 1,594 ms |
+| Missing policy fact | No overnight order cutoff was given | 1,451 ms |
+| Cache fill | Stock 178 | 738 ms |
+| Cache repeat | Matching result, cache hit, zero provider requests | 258 ms |
+
+All seven requested tool executions appeared in saved traces across five directed cases. The forecast answer also produced citation-style markers for computed results with no document sources. Its numbers matched the tools. The directed prompt now explicitly reserves citations for retrieved documents and directs the model to acknowledge missing facts. The live run covered observable answers and tools, with no claim of a general citation accuracy rate. Model-performance comparison has no dedicated directed tool.
+
+The instrumented run issued **13 Groq completion requests**, all successful, plus one successful model-list request. The 20B model handled 10 completions with 4,794 input and 578 output tokens. The 120B model handled three with 1,816 input and 201 output tokens. Published rate equivalents total **about USD 0.00177** for the 13 completions. This is a list-price estimate. No quota or provider error appeared in that run. Browser verification was separate from these counts. Backend traces retain the final provider response usage for each directed run. The measurement above counts every provider call.
+
+Chromium verified sign-up, indexing a synthetic policy, and displaying a real Groq answer, citation and tool trace in saved conversation history. Retry, fallback, provider error, timeout and rate-limit behavior were checked with controlled test responses. The existing Vitest tests cover loading and error announcements. Core Docker services started and the production frontend built successfully. The native optional-AI runtime was used for the live directed and RAG checks.
+
+No Railway deployment was performed. Railway needs `GROQ_API_KEY` as an API service secret, with `GROQ_FAST_MODEL` and `GROQ_STRONG_MODEL` optional, plus the existing database, queue and CORS configuration. An AI-enabled API build is required for directed tools and embeddings. The secret stays outside the repository and frontend build.

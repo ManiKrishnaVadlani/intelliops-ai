@@ -287,3 +287,42 @@ def test_registry_lstm_inference(tmp_path):
     assert len(evaluation["dataset_sha256"]) == 64
     assert 0 <= evaluation["monitoring"]["statistic"] <= 1
     assert len(predict_version(artifact, 14, "lstm")["points"]) == 14
+
+
+def test_groq_routes_keep_key_backend_only(monkeypatch):
+    for tier in ("FAST", "STRONG"):
+        for setting in ("BASE_URL", "API_KEY", "MODEL"):
+            monkeypatch.delenv(f"LLM_{tier}_{setting}", raising=False)
+        monkeypatch.delenv(f"GROQ_{tier}_MODEL", raising=False)
+    fixture_key = "synthetic-provider-fixture"
+    monkeypatch.setenv("GROQ_API_KEY", fixture_key)
+    assert gateway.provider("fast").model == "openai/gpt-oss-20b"
+    assert gateway.provider("strong").model == "openai/gpt-oss-120b"
+    assert fixture_key not in repr(gateway.provider("fast"))
+    monkeypatch.setenv("GROQ_FAST_MODEL", "configured-model")
+    assert gateway.provider("fast").input_per_million is None
+
+
+@pytest.mark.parametrize("failure", ["rate-limit", "timeout"])
+def test_gateway_retries_provider_failures(monkeypatch, failure):
+    config = gateway.Provider("fixture", "https://provider.invalid", "fixture", "test")
+    monkeypatch.setattr(gateway, "provider", lambda _: config)
+    monkeypatch.setattr(gateway.time, "sleep", lambda _: None)
+    attempts = []
+
+    def respond(request):
+        attempts.append(request)
+        if len(attempts) == 1:
+            if failure == "timeout":
+                raise httpx.ReadTimeout("fixture timeout", request=request)
+            return httpx.Response(429)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "fixture answer"}}]}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        result = gateway.complete(
+            [], "always-cheap", "", 0, "fixture", client, cache=False
+        )
+    assert result["attempts"] == 2
+    assert result["answer"] == "fixture answer"

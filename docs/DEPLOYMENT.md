@@ -22,3 +22,7 @@ Deploy the API before the worker so its startup migration can create the new tab
 For Copilot, supply the fast and strong model settings to the API only. Use a model that implements OpenAI-compatible function calls for directed tools. Set `INSTALL_AI=true` on the API and worker builds if CPU LSTM, MiniLM or the directed agent are required. The default core image provides the lower-resource synthetic demo, conventional training, and deterministic evidence selection.
 
 Before publishing, verify HTTPS health, browser CORS, worker training and promotion on a staging dataset, and the document index with the intended provider. Set per-provider spend limits in the hosting account before exposing a provider-backed service externally.
+
+### Groq on Railway
+
+Set `GROQ_API_KEY` in the Railway API service's secret variables. Optional `GROQ_FAST_MODEL` and `GROQ_STRONG_MODEL` overrides default to `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. Provider settings stay on the API service. Keep the existing `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and `CORS_ORIGINS` settings. Build the API with `INSTALL_AI=true` for LangGraph and MiniLM. The worker and Vercel frontend require no Groq key. Confirm workspace data may be sent to the provider before enabling this on a public service.

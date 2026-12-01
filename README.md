@@ -68,3 +68,11 @@ See [architecture](docs/ARCHITECTURE.md), [deployment](docs/DEPLOYMENT.md), [dat
 ## Conversations and versioned ML
 
 See [agent and model workflows](docs/WORKFLOWS.md) for provider-directed tool use, private saved conversations, model promotion, CPU LSTM setup, and evaluation. Run `npm.cmd --prefix frontend test` for the frontend unit tests. Set `INSTALL_AI=true` on both API and worker builds for containerized LSTM training and provider-directed tool execution.
+
+## Live Groq Copilot
+
+Put your Groq key in the ignored local `.env` as `GROQ_API_KEY`, then restart the API. The native Windows launcher loads it into the API process, and Compose passes it to the API container. The fast default is `openai/gpt-oss-20b` and the strong default is `openai/gpt-oss-120b`. Optional `GROQ_FAST_MODEL` and `GROQ_STRONG_MODEL` settings override those defaults. A fully configured custom `LLM_FAST_*` or `LLM_STRONG_*` tier takes precedence. [Groq model catalog](https://console.groq.com/docs/models)
+
+For directed tools and document indexing, install the optional AI dependencies locally or build the API with `INSTALL_AI=true`. Sign in, select **Copilot**, and choose **Provider-directed tools**. The public dashboard retains its local synthetic demo. Copilot sends selected business evidence and retrieved excerpts to the configured provider.
+
+In Railway, set `GROQ_API_KEY` as a secret on the API service only. Optional service variables are `GROQ_FAST_MODEL` and `GROQ_STRONG_MODEL`. The Groq base URL is built in. Use the existing Railway database, Redis and CORS settings and enable the optional AI build for directed tools and embeddings. Vercel requires only the existing public `VITE_API_URL`.
