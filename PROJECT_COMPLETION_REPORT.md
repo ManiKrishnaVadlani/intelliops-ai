@@ -176,3 +176,9 @@ Local constrained Docker measurement used the official Render Free resource limi
 [Setup, limitations and official provider sources](docs/FREE_DEPLOYMENT.md). Hosted services and public URLs remain pending account authorization.
 
 The optional authenticated free-profile test also passed with local PostgreSQL and Redis and live Groq. Startup including migration was 51.15 seconds. The first directed inventory turn took 18.28 seconds and verified stock 178, reorder 242, the inventory tool and saved history. Peak memory was 117.63 MiB under the same quota.
+
+## Production frontend incident
+
+A fresh Chromium session reproduced the deployment failure. The deployed bundle requested `https://intelliops-ai.onrender.co` for datasets and analytics. The incorrect host returned unrelated content without access-control headers. Chromium reported CORS errors and `net::ERR_FAILED`, which the old client mislabeled as a possible cold start. The correct Render hostname returned JSON with HTTP 200 and allowed the exact frontend origin. Direct preflight requests for GET and for POST with Authorization and Content-Type passed against the correct host.
+
+The public production hostname now resolves to the canonical Render API regardless of a stale Vercel build variable. Local and custom hosts preserve their existing configuration. The client distinguishes browser fetch failure, timeout, invalid JSON, backend errors and retryable hosting failures. Free-mode Datasets displays its supported preview and CSV export without requesting the deliberately disabled profile endpoint.

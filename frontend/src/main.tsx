@@ -1,3 +1,4 @@
+import {ApiError, apiBase, jsonApi, requestApi} from './apiClient'
 import QueryState from './QueryState'
 import {lazy, Suspense, useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -6,7 +7,7 @@ import {QueryClient, QueryClientProvider, useQuery} from '@tanstack/react-query'
 import './style.css'
 
 const client = new QueryClient()
-const base = (import.meta.env.VITE_API_URL || '') + '/api/v1'
+const base = apiBase(import.meta.env.VITE_API_URL, window.location.hostname)
 type Point = {date:string; demand:number}
 type Analytics = {total_sales:number; products:number; observations:number; trend:Point[]; anomalies:Record<string,string|number>[]}
 type Series = {product:string; store:string}
@@ -16,25 +17,15 @@ const number = new Intl.NumberFormat()
 const freePortfolio = import.meta.env.VITE_FREE_PORTFOLIO === 'true'
 const pages = [['/','Overview'],['/datasets','Datasets'],['/forecast','Forecasts'],['/inventory','Inventory'],['/anomalies','Anomalies'],['/scenario','What-if'],['/studio','ML Studio'],['/knowledge','Knowledge'],['/copilot','Copilot'],['/gateway','Gateway traces'],['/account','Account']]
 
-async function api<T>(path:string, token:string, init:RequestInit={}):Promise<T> {
-  const headers = new Headers(init.headers)
-  if (token) headers.set('Authorization','Bearer '+token)
-  const response = await fetch(base+path,{...init,headers}).catch(error=>{
-    if(freePortfolio) throw new Error('The free demo API may be waking up or suspended. Refresh in a minute.')
-    throw error
-  })
-  if (!response.ok) {
-    const body = await response.json().catch(()=>null)
-    if(typeof body?.detail === 'string') throw new Error(body.detail)
-    if(freePortfolio && [502,503,504].includes(response.status)) {
-      throw new Error('The free demo API may be waking up or suspended. Refresh in a minute.')
-    }
-    throw new Error('Request failed ('+response.status+')')
-  }
-  return response.json()
+function api<T>(path:string, token:string, init:RequestInit={}) {
+  return jsonApi<T>(base+path,token,init,freePortfolio)
 }
 function useData<T>(path:string,token:string,enabled=true) {
-  return useQuery({queryKey:[path,token],queryFn:()=>api<T>(path,token),enabled,retry:false})
+  return useQuery({
+    queryKey:[path,token],queryFn:({signal})=>api<T>(path,token,{signal}),enabled,
+    retry:(count,error)=>freePortfolio && count<1 && error instanceof ApiError && error.retryable,
+    retryDelay:1500,
+  })
 }
 function Table({rows}:{rows:Row[]}) {
   if (!rows.length) return <p>No records found.</p>
@@ -107,7 +98,7 @@ function Inventory({path,token}:{path:string;token:string}) {
 }
 function Datasets({path,token,onImported}:{path:string;token:string;onImported:(id:string)=>void}) {
   const preview=useData<Row[]>(path+'/preview',token)
-  const profile=useData<{statistics:Record<string,Row>;missing:Record<string,number>;first_day:string;last_day:string}>(path+'/profile',token)
+  const profile=useData<{statistics:Record<string,Row>;missing:Record<string,number>;first_day:string;last_day:string}>(path+'/profile',token,!freePortfolio)
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
   async function upload(event:FormEvent<HTMLFormElement>) {
@@ -120,23 +111,22 @@ function Datasets({path,token,onImported}:{path:string;token:string;onImported:(
   }
   async function download() {
     try {
-      const response=await fetch(base+path+'/export',{headers:token?{Authorization:'Bearer '+token}:{}})
-      if (!response.ok) throw new Error('Could not export dataset')
+      const response=await requestApi(base+path+'/export',token,{},freePortfolio)
       const href=URL.createObjectURL(await response.blob())
       const link=document.createElement('a');link.href=href;link.download='retail.csv';link.click()
       setTimeout(()=>URL.revokeObjectURL(href),1000)
     } catch(error) {setMessage(String(error))}
   }
-  return <><h1>Datasets</h1><section>{token ? <form onSubmit={upload} className="controls">
+  return <><h1>Datasets</h1><section>{freePortfolio ? <p>Data import and detailed profiling are available in the full local application.</p> : token ? <form onSubmit={upload} className="controls">
     <label>Dataset title<input name="title" required maxLength={100}/></label>
     <label>Retail data<input name="file" type="file" accept=".csv,.xlsx" required/></label>
     <button disabled={busy}>{busy?'Importing…':'Import dataset'}</button>
   </form> : <p>Sign in to import data into your workspace.</p>}
     <button onClick={download}>Export CSV</button>{message && <p role="status">{message}</p>}</section>
-    <section><h2>Dataset profile</h2><QueryState pending={profile.isPending} error={profile.error}/>
+    {!freePortfolio && <section><h2>Dataset profile</h2><QueryState pending={profile.isPending} error={profile.error}/>
       {profile.data && <><p>{profile.data.first_day} to {profile.data.last_day}</p>
         <Table rows={Object.entries(profile.data.statistics).map(([field,stats])=>({field,missing:profile.data!.missing[field],...stats}))}/></>}
-    </section>
+    </section>}
     <section><h2>Recent observations</h2><QueryState pending={preview.isPending} error={preview.error}/>{preview.data && <Table rows={preview.data}/>}</section></>
 }
 function Account({token,onToken}:{token:string;onToken:(value:string)=>void}) {
