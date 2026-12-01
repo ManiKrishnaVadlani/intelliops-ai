@@ -19,16 +19,34 @@ def limit_auth(request: Request):
     limit_bucket("auth:" + address, 15)
 
 
-def limit_bucket(bucket, maximum):
+def limit_bucket(bucket, maximum, seconds=60):
     key = "intelliops:rate:" + bucket
     try:
         count = redis_client().eval(
             "local n=redis.call('INCR',KEYS[1]); "
-            "if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
+            "if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",
             1,
             key,
+            seconds,
         )
     except RedisError as error:
         raise HTTPException(503, "Rate limiter unavailable") from error
     if count > maximum:
-        raise HTTPException(429, "Too many requests", headers={"Retry-After": "60"})
+        raise HTTPException(
+            429, "Too many requests", headers={"Retry-After": str(seconds)}
+        )
+
+
+def limit_deployment(feature):
+    setting = os.getenv("INTELLIOPS_" + feature.upper() + "_DAILY_LIMIT")
+    if setting is None or setting == "":
+        return
+    try:
+        budget = int(setting)
+    except ValueError as error:
+        raise HTTPException(503, "Deployment budget is misconfigured") from error
+    if budget < 0:
+        raise HTTPException(503, "Deployment budget is misconfigured")
+    if budget == 0:
+        raise HTTPException(403, "This operation is disabled")
+    limit_bucket("deployment:" + feature, budget, 86400)

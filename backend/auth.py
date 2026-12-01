@@ -87,6 +87,8 @@ def account(
 
 @router.post("/auth/register", status_code=201)
 def register(payload: Credentials, db: DB):
+    if os.getenv("ALLOW_PUBLIC_REGISTRATION", "true").lower() != "true":
+        raise HTTPException(403, "Public registration is disabled")
     key = signing_key()
     user_id, workspace_id = uuid4(), uuid4()
     db.execute(text("INSERT INTO workspaces VALUES (:id)"), {"id": workspace_id})

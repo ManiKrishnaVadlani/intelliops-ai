@@ -23,7 +23,12 @@ def s3_client():
     return boto3.client(
         "s3",
         endpoint_url=os.getenv("MODEL_S3_ENDPOINT_URL"),
-        config=Config(connect_timeout=3, read_timeout=10, retries={"max_attempts": 2}),
+        config=Config(
+            connect_timeout=3,
+            read_timeout=10,
+            retries={"max_attempts": 2},
+            s3={"addressing_style": "path"},
+        ),
     )
 
 

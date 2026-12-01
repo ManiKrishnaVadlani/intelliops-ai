@@ -72,7 +72,16 @@ def selected(rows, product, store):
 
 @app.get("/api/v1/health")
 def health(db: DB):
-    db.execute(text("SELECT 1"))
+    from redis.exceptions import RedisError
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from backend.rate_limit import redis_client
+
+    try:
+        db.execute(text("SELECT 1"))
+        redis_client().ping()
+    except (RedisError, SQLAlchemyError) as error:
+        raise HTTPException(503, "A required service is unavailable") from error
     return {"status": "healthy"}
 
 
@@ -289,10 +298,11 @@ def train_model(
     from rq import Queue
 
     from app.engine import daily
-    from backend.rate_limit import limit_bucket, redis_client
+    from backend.rate_limit import limit_bucket, limit_deployment, redis_client
 
     ws = workspace(user)
     limit_bucket("training:" + ws.hex, 6)
+    limit_deployment("training")
     rows = selected(records(dataset, user, db), product, store)
     try:
         daily(rows)
@@ -486,10 +496,11 @@ def copilot(
 ):
     from backend.gateway import GatewayUnavailable, complete
     from backend.knowledge import search
-    from backend.rate_limit import limit_bucket
+    from backend.rate_limit import limit_bucket, limit_deployment
 
     ws = workspace(user)
     limit_bucket("copilot:" + ws.hex, 8)
+    limit_deployment("copilot")
     all_rows = records(dataset, user, db)
     rows = selected(all_rows, product, store)
 

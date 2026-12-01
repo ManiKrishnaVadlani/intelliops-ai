@@ -326,3 +326,28 @@ def test_gateway_retries_provider_failures(monkeypatch, failure):
         )
     assert result["attempts"] == 2
     assert result["answer"] == "fixture answer"
+
+
+def test_deployment_limits(monkeypatch):
+    from fastapi import HTTPException
+
+    from backend import rate_limit
+
+    category = "copilot"
+    monkeypatch.setenv("INTELLIOPS_COPILOT_DAILY_LIMIT", "0")
+    with pytest.raises(HTTPException) as disabled:
+        rate_limit.limit_deployment(category)
+    assert disabled.value.status_code == 403
+    monkeypatch.setenv("INTELLIOPS_COPILOT_DAILY_LIMIT", "2")
+    calls = []
+
+    class Redis:
+        def eval(self, *args):
+            calls.append(args)
+            return 3
+
+    monkeypatch.setattr(rate_limit, "redis_client", Redis)
+    with pytest.raises(HTTPException) as exceeded:
+        rate_limit.limit_deployment(category)
+    assert exceeded.value.status_code == 429
+    assert calls[0][-2:] == ("intelliops:rate:deployment:copilot", 86400)

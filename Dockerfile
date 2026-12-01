@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements-core.txt
 ARG INSTALL_AI=false
 COPY requirements-agent.txt requirements-embeddings.txt ./
 RUN if [ "$INSTALL_AI" = "true" ]; then pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu && pip install --no-cache-dir -r requirements-embeddings.txt -r requirements-agent.txt; fi
+ENV OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
 COPY backend backend
 COPY app app
 COPY alembic.ini .

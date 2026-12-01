@@ -26,9 +26,8 @@ jobs:
       - run: python -m pytest -q
       - run: npm ci && npm test && npm run build
         working-directory: frontend
-      - run: npm exec -- playwright install --with-deps chromium
-        working-directory: frontend
-      - run: |
+      - name: Chromium end-to-end in Playwright image
+        run: |
           python -m uvicorn backend.main:app --port 8000 &
-          cd frontend
-          node node_modules/@playwright/test/cli.js test
+          docker run --rm --network host -e CI=true -v "$PWD/frontend:/work" -w /work \
+            mcr.microsoft.com/playwright:v1.57.0-noble node node_modules/@playwright/test/cli.js test
