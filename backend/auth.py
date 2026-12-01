@@ -72,6 +72,8 @@ def account(
         user_id = UUID(claims["sub"])
     except (jwt.InvalidTokenError, ValueError) as error:
         raise HTTPException(401, "Invalid or expired session") from error
+    if db is None:
+        raise HTTPException(503, "Private workspaces are unavailable in this demo.")
     user = (
         db.execute(
             text("SELECT id, email, workspace_id, role FROM users WHERE id=:id"),
@@ -87,7 +89,10 @@ def account(
 
 @router.post("/auth/register", status_code=201)
 def register(payload: Credentials, db: DB):
-    if os.getenv("ALLOW_PUBLIC_REGISTRATION", "true").lower() != "true":
+    if (
+        os.getenv("INTELLIOPS_PROFILE") == "free"
+        or os.getenv("ALLOW_PUBLIC_REGISTRATION", "true").lower() != "true"
+    ):
         raise HTTPException(403, "Public registration is disabled")
     key = signing_key()
     user_id, workspace_id = uuid4(), uuid4()
@@ -111,6 +116,8 @@ def register(payload: Credentials, db: DB):
 
 @router.post("/auth/login")
 def login(payload: Credentials, db: DB):
+    if db is None:
+        raise HTTPException(503, "Private workspaces are unavailable in this demo.")
     key = signing_key()
     user = (
         db.execute(

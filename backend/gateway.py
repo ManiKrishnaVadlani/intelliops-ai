@@ -100,6 +100,7 @@ def complete(
     own_client = client is None
     client = client or httpx.Client(timeout=httpx.Timeout(12, connect=3))
     attempts = 0
+    free_profile = os.getenv("INTELLIOPS_PROFILE") == "free"
     try:
         for config in filter(None, configurations):
             encoded = json.dumps(
@@ -120,7 +121,7 @@ def complete(
                     }
             except (RedisError, HTTPException):
                 pass
-            for attempt in range(2):
+            for attempt in range(1 if free_profile else 2):
                 remaining = deadline - time.monotonic() if deadline is not None else 12
                 if remaining <= 0:
                     raise GatewayUnavailable("Provider time budget exceeded")
@@ -135,12 +136,14 @@ def complete(
                             "messages": messages,
                             **(
                                 {
-                                    "max_completion_tokens": 800,
+                                    "max_completion_tokens": 400
+                                    if free_profile
+                                    else 800,
                                     "reasoning_effort": "low",
                                 }
                                 if config.base == GROQ_BASE
                                 and config.model.startswith("openai/gpt-oss-")
-                                else {"max_tokens": 500}
+                                else {"max_tokens": 400 if free_profile else 500}
                             ),
                             **(
                                 {"tools": tools, "tool_choice": "auto"} if tools else {}

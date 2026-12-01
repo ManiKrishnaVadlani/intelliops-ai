@@ -2,13 +2,13 @@ import io
 import json
 import os
 import time
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-import pandas as pd
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import text
 
 from app.engine import (
@@ -26,6 +26,54 @@ from backend.auth import router as auth_router
 from backend.db import session
 
 app = FastAPI(title="IntelliOps AI", version="1.0")
+app.include_router(auth_router, prefix="/api/v1")
+DB = Annotated[object, Depends(session)]
+User = Annotated[dict | None, Depends(account)]
+DEMO = seed()
+DEMO_LABEL = {"id": "demo", "title": "Synthetic retail demo"}
+FREE_PORTFOLIO = os.getenv("INTELLIOPS_PROFILE") == "free"
+_portfolio_window = (0, 0)
+
+
+@app.middleware("http")
+async def portfolio_limits(request, call_next):
+    global _portfolio_window
+    path = request.url.path
+    if FREE_PORTFOLIO and path.startswith("/api/v1/") and request.method != "OPTIONS":
+        if path != "/api/v1/health":
+            window = int(time.monotonic() // 60)
+            previous, count = _portfolio_window
+            count = count + 1 if previous == window else 1
+            _portfolio_window = (window, min(count, 181))
+            if count > 180:
+                return JSONResponse(
+                    {"detail": "Demo request limit reached. Try again in a minute."},
+                    status_code=429,
+                    headers={"Retry-After": "60"},
+                )
+        disabled = (
+            path == "/api/v1/auth/register"
+            or path.startswith(
+                (
+                    "/api/v1/documents",
+                    "/api/v1/model-versions",
+                    "/api/v1/models",
+                    "/api/v1/proposals",
+                )
+            )
+            or path.endswith(("/models", "/segments", "/active-model", "/proposals"))
+            or (path == "/api/v1/datasets" and request.method == "POST")
+        )
+        if disabled:
+            return JSONResponse(
+                {
+                    "detail": "This operation is available in the full local application."
+                },
+                status_code=403,
+            )
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv(
@@ -34,11 +82,12 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
 )
-app.include_router(auth_router, prefix="/api/v1")
-DB = Annotated[object, Depends(session)]
-User = Annotated[dict | None, Depends(account)]
-DEMO = seed()
-DEMO_LABEL = {"id": "demo", "title": "Synthetic retail demo"}
+
+
+@app.get("/api/v1/demo/benchmark")
+def demo_benchmark():
+    path = Path(__file__).resolve().parents[1] / "evaluation" / "forecast_results.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def workspace(user):
@@ -78,8 +127,10 @@ def health(db: DB):
     from backend.rate_limit import redis_client
 
     try:
-        db.execute(text("SELECT 1"))
-        redis_client().ping()
+        if not FREE_PORTFOLIO or db is not None:
+            db.execute(text("SELECT 1"))
+        if not FREE_PORTFOLIO or os.getenv("REDIS_URL"):
+            redis_client().ping()
     except (RedisError, SQLAlchemyError) as error:
         raise HTTPException(503, "A required service is unavailable") from error
     return {"status": "healthy"}
@@ -105,6 +156,8 @@ def upload(
     file: Annotated[UploadFile, File()],
     title: Annotated[str, Form(min_length=1, max_length=100)],
 ):
+    import pandas as pd
+
     ws = workspace(user)
     title = title.strip()
     if not title:
@@ -500,11 +553,20 @@ def copilot(
 
     ws = workspace(user)
     limit_bucket("copilot:" + ws.hex, 8)
+    if FREE_PORTFOLIO:
+        if dataset != "demo" or len(question) > 400:
+            raise HTTPException(
+                422,
+                "The free assistant accepts synthetic demo questions up to 400 characters.",
+            )
+        policy = "always-cheap"
     limit_deployment("copilot")
     all_rows = records(dataset, user, db)
     rows = selected(all_rows, product, store)
 
     def lookup(query):
+        if FREE_PORTFOLIO:
+            return []
         has_documents = db.execute(
             text("SELECT EXISTS (SELECT 1 FROM documents WHERE workspace_id=:ws)"),
             {"ws": ws},
@@ -542,7 +604,15 @@ def copilot(
         messages.append({"role": "user", "content": question})
         started = time.perf_counter()
         try:
-            state = run(messages, policy, question, ws.hex, rows, all_rows, lookup)
+            state = run(
+                messages,
+                policy,
+                question,
+                ws.hex,
+                rows,
+                all_rows,
+                None if FREE_PORTFOLIO else lookup,
+            )
         except GatewayUnavailable as error:
             log_completion(db, ws, policy, (time.perf_counter() - started) * 1000)
             raise HTTPException(503, str(error)) from error
@@ -626,6 +696,13 @@ def gateway_traces(user: User, db: DB):
 
 @app.get("/api/v1/datasets/{dataset}/profile")
 def profile(dataset: str, user: User, db: DB):
+    if FREE_PORTFOLIO:
+        raise HTTPException(
+            403,
+            "Detailed dataset profiling is available in the full local application.",
+        )
+    import pandas as pd
+
     frame = pd.DataFrame.from_records(records(dataset, user, db))
     fields = ("sales", "price", "stock", "lead_days")
     summary = frame[list(fields)].describe().astype(object)

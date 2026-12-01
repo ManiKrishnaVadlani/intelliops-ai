@@ -13,15 +13,23 @@ type Series = {product:string; store:string}
 type Forecast = {model:string; coverage:number; points:Point[]; history:Point[]; comparisons:{model:string;test:{mae:number;rmse:number;wape:number|null}}[]}
 type Row = Record<string,string|number|null>
 const number = new Intl.NumberFormat()
+const freePortfolio = import.meta.env.VITE_FREE_PORTFOLIO === 'true'
 const pages = [['/','Overview'],['/datasets','Datasets'],['/forecast','Forecasts'],['/inventory','Inventory'],['/anomalies','Anomalies'],['/scenario','What-if'],['/studio','ML Studio'],['/knowledge','Knowledge'],['/copilot','Copilot'],['/gateway','Gateway traces'],['/account','Account']]
 
 async function api<T>(path:string, token:string, init:RequestInit={}):Promise<T> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization','Bearer '+token)
-  const response = await fetch(base+path,{...init,headers})
+  const response = await fetch(base+path,{...init,headers}).catch(error=>{
+    if(freePortfolio) throw new Error('The free demo API may be waking up or suspended. Refresh in a minute.')
+    throw error
+  })
   if (!response.ok) {
     const body = await response.json().catch(()=>null)
-    throw new Error(typeof body?.detail === 'string' ? body.detail : 'Request failed ('+response.status+')')
+    if(typeof body?.detail === 'string') throw new Error(body.detail)
+    if(freePortfolio && [502,503,504].includes(response.status)) {
+      throw new Error('The free demo API may be waking up or suspended. Refresh in a minute.')
+    }
+    throw new Error('Request failed ('+response.status+')')
   }
   return response.json()
 }
@@ -148,15 +156,25 @@ function Account({token,onToken}:{token:string;onToken:(value:string)=>void}) {
     <label>Email<input type="email" name="email" required autoComplete="email"/></label>
     <label>Password<input type="password" name="password" required minLength={12} maxLength={128} autoComplete={register?'new-password':'current-password'}/></label>
     <button disabled={busy}>{register?'Create workspace':'Sign in'}</button>
-    <button type="button" onClick={()=>{setRegister(!register);setMessage('')}}>{register?'Use existing account':'Register'}</button>
+    {!freePortfolio && <button type="button" onClick={()=>{setRegister(!register);setMessage('')}}>{register?'Use existing account':'Register'}</button>}
     {message && <p role="alert">{message}</p>}</form>}</section></>
 }
 type CopilotAnswer = {answer:string;model:string;reason:string;conversation_id:string;traces?:{tool:string;status:string}[];sources:{id:string;source:number;title:string;excerpt:string}[]}
 type ModelVersion = {id:string;dataset:string;product:string;store:string;status:string;promoted_at:string|null;evaluation?:{model:string;scores:Row[];monitoring?:{statistic:number;recent_count:number}}}
+function PortfolioBenchmark() {
+  const result = useData<{product:string;store:string;classical:{scores:Row[]};lstm:Row}>('/demo/benchmark','')
+  return <section><h2>Recorded model comparison</h2>
+    <p>Measured offline on one synthetic series. Public forecasts are computed live by the baseline engine.</p>
+    <p><a href="https://github.com/ManiKrishnaVadlani/intelliops-ai/blob/main/docs/ARCHITECTURE.md">IntelliOps architecture and technology stack</a></p>
+    <QueryState pending={result.isPending} error={result.error}/>
+    {result.data && <><p>{result.data.product} / {result.data.store}</p>
+      <Table rows={[...result.data.classical.scores,result.data.lstm]}/></>}
+  </section>
+}
 function Intelligence({path,token,mode}:{path:string;token:string;mode:'studio'|'knowledge'|'copilot'}) {
   const options=useData<Series[]>(path+'/series',token,mode!=='knowledge')
   const documents=useData<Row[]>('/documents',token,mode==='knowledge' && !!token)
-  const segments=useData<{profiles:{product:string;store:string;average_sales:number;cluster:number;unusual_profile:boolean}[];silhouette:number}>(path+'/segments',token,mode==='studio')
+  const segments=useData<{profiles:{product:string;store:string;average_sales:number;cluster:number;unusual_profile:boolean}[];silhouette:number}>(path+'/segments',token,mode==='studio'&&!freePortfolio)
   const [index,setIndex]=useState(0)
   const [job,setJob]=useState('')
   const [explanation,setExplanation]=useState<{baseline:number;prediction_before_nonnegative_clip:number;features:Row[]}|null>(null)
@@ -221,9 +239,10 @@ function Intelligence({path,token,mode}:{path:string;token:string;mode:'studio'|
     } catch(error) {setMessage(String(error))} finally {setBusy(false)}
   }
   return <><h1>{mode==='studio'?'ML Studio':mode==='knowledge'?'Knowledge base':'Decision copilot'}</h1>
-    {mode==='studio' && <section><h2>Product and store segments</h2><QueryState pending={segments.isPending} error={segments.error}/>
+    {mode==='studio' && freePortfolio && <PortfolioBenchmark/>}
+    {mode==='studio' && !freePortfolio && <section><h2>Product and store segments</h2><QueryState pending={segments.isPending} error={segments.error}/>
       {segments.data && <><p>Silhouette score {segments.data.silhouette.toFixed(3)}</p><Table rows={segments.data.profiles.map(profile=>({...profile,unusual_profile:profile.unusual_profile?'Yes':'No'}))}/></>}</section>}
-    <section>{!token ? <p>Sign in from Account to use this workspace.</p> : <>
+    <section>{freePortfolio && mode!=='copilot' ? <p>Training and document indexing are available in the full local application.</p> : !token ? <p>{freePortfolio ? 'Live AI is reserved for the demo operator. Explore the retail dashboard without an account.' : 'Sign in from Account to use this workspace.'}</p> : <>
       {mode==='knowledge' ? <>
         <form onSubmit={submit}><label>Document<input name="file" type="file" accept=".txt,.md,.pdf,.docx" required/></label><button disabled={busy}>Index document</button></form>
         <form onSubmit={submit}><label>Find excerpts<input name="q" minLength={2} maxLength={1000} required/></label><button disabled={busy}>Search</button></form>
@@ -233,7 +252,7 @@ function Intelligence({path,token,mode}:{path:string;token:string;mode:'studio'|
           {options.data?.map((item,i)=><option key={i} value={i}>{item.product} · {item.store}</option>)}
         </select></label>
         {mode==='studio' && <label>Training algorithm<select name="algorithm"><option value="classical">Classical comparison</option><option value="lstm">CPU LSTM</option></select></label>}
-        {mode==='copilot' && <><label>Question<input name="question" required minLength={2} maxLength={2000}/></label>
+        {mode==='copilot' && <><label>Question<input name="question" required minLength={2} maxLength={freePortfolio?400:2000}/></label>
           <label>Evidence workflow<select name="directed"><option value="false">Deterministic evidence + provider answer</option><option value="true">Provider-directed tools</option></select></label><label>Routing policy<select name="policy"><option value="auto">Automatic</option><option value="always-cheap">Always fast</option><option value="always-strong">Always strong</option></select></label></>}
         <button disabled={busy || options.isPending}>{mode==='studio'?'Train models':'Ask copilot'}</button>
       </form>}
@@ -255,7 +274,7 @@ function Intelligence({path,token,mode}:{path:string;token:string;mode:'studio'|
         {turn.response.sources.map(source=><p key={source.id}>[{source.source}] {source.title} — {source.excerpt}</p>)}
       </article>)}
     </section>}
-    {token && mode==='studio' && <section><h2>Model registry</h2>
+    {token && mode==='studio' && !freePortfolio && <section><h2>Model registry</h2>
       <QueryState pending={versions.isPending} error={versions.error}/>
       <button onClick={()=>void versions.refetch()}>Refresh registry</button>
       {versions.data?.length===0 && <p>No model versions in this workspace.</p>}

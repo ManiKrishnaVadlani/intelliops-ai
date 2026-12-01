@@ -11,6 +11,7 @@ ENV OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
 COPY backend backend
 COPY app app
 COPY alembic.ini .
+COPY evaluation/forecast_results.json evaluation/forecast_results.json
 RUN useradd --create-home appuser && install -d -o appuser -g appuser /home/appuser/models
 USER appuser
 EXPOSE 8000

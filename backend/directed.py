@@ -72,6 +72,8 @@ def run(messages, policy, question, workspace, rows, all_rows, lookup):
             lambda args: lookup(args.query),
         ),
     }
+    if lookup is None:
+        del definitions["retrieve"]
     schema = [
         {
             "type": "function",
@@ -84,9 +86,10 @@ def run(messages, policy, question, workspace, rows, all_rows, lookup):
         for name, (description, model, _) in definitions.items()
     ]
     started = time.monotonic()
+    time_budget, tool_rounds = (20, 2) if lookup is None else (30, 3)
 
     def ask(state):
-        if time.monotonic() - started > 30:
+        if time.monotonic() - started > time_budget:
             raise GatewayUnavailable("Agent time budget exceeded")
         reply = complete(
             state["messages"],
@@ -94,9 +97,9 @@ def run(messages, policy, question, workspace, rows, all_rows, lookup):
             question,
             len(state["citations"]),
             workspace,
-            tools=schema if state["calls"] < 3 else None,
+            tools=schema if state["calls"] < tool_rounds else None,
             cache=False,
-            deadline=started + 30,
+            deadline=started + time_budget,
         )
         return {"reply": reply}
 
@@ -110,7 +113,7 @@ def run(messages, policy, question, workspace, rows, all_rows, lookup):
             name = call["function"]["name"]
             status = "ok"
             try:
-                if time.monotonic() - started > 30:
+                if time.monotonic() - started > time_budget:
                     raise GatewayUnavailable("Agent time budget exceeded")
                 if name not in definitions:
                     raise ValueError("Unknown tool")

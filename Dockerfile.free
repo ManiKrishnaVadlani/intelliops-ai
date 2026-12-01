@@ -1,0 +1,13 @@
+FROM python:3.13-slim
+WORKDIR /srv/intelliops
+ENV INTELLIOPS_PROFILE=free PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+COPY requirements-free.txt .
+RUN pip install --no-cache-dir -r requirements-free.txt
+COPY backend backend
+COPY app app
+COPY alembic.ini .
+COPY evaluation/forecast_results.json evaluation/forecast_results.json
+RUN useradd --create-home appuser
+USER appuser
+EXPOSE 8000
+CMD ["sh", "-c", "if [ -n \"${DATABASE_URL:-}\" ]; then alembic upgrade head || exit $?; fi; exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --limit-concurrency 16 --no-access-log"]

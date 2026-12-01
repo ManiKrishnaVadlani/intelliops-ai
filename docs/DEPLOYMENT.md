@@ -1,5 +1,7 @@
 # Deployment preparation
 
+For the strict zero-cost portfolio configuration, use [free deployment](FREE_DEPLOYMENT.md). The managed worker and Railway Hobby configurations below are separate paid-capable options.
+
 ## Local Docker
 
 Run the initialization script once to create a local environment file and start PostgreSQL and Redis. Run `docker compose up --build -d --wait` for API and worker. Docker publishes ports to loopback. The application uses a shared local volume for model artifacts. Start Vite separately.

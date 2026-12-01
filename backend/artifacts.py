@@ -4,8 +4,6 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import joblib
-
 
 def location(workspace, job_id):
     name = f"{workspace.hex}/{job_id}.joblib"
@@ -33,6 +31,8 @@ def s3_client():
 
 
 def publish(artifact, payload):
+    import joblib
+
     if artifact.startswith("s3://"):
         url = urlsplit(artifact)
         with io.BytesIO() as buffer:
@@ -49,6 +49,8 @@ def publish(artifact, payload):
 
 
 def load(artifact):
+    import joblib
+
     if artifact.startswith("s3://"):
         url = urlsplit(artifact)
         with io.BytesIO() as buffer:

@@ -76,3 +76,7 @@ Put your Groq key in the ignored local `.env` as `GROQ_API_KEY`, then restart th
 For directed tools and document indexing, install the optional AI dependencies locally or build the API with `INSTALL_AI=true`. Sign in, select **Copilot**, and choose **Provider-directed tools**. The public dashboard retains its local synthetic demo. Copilot sends selected business evidence and retrieved excerpts to the configured provider.
 
 In Railway, set `GROQ_API_KEY` as a secret on the API service only. Optional service variables are `GROQ_FAST_MODEL` and `GROQ_STRONG_MODEL`. The Groq base URL is built in. Use the existing Railway database, Redis and CORS settings and enable the optional AI build for directed tools and embeddings. Vercel requires only the existing public `VITE_API_URL`.
+
+## Zero-cost portfolio option
+
+For a public, noncommercial portfolio on a strict zero budget, use the separate Render Free image and Vercel Hobby settings. The public demo computes forecasts and inventory live and labels its offline model comparison. Private RAG and training remain available in the complete local application. [Zero-cost deployment guide](docs/FREE_DEPLOYMENT.md)

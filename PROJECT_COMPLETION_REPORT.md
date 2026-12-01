@@ -166,3 +166,13 @@ No Railway deployment was performed. Railway needs `GROQ_API_KEY` as an API serv
 - All 19 Python tests passed. The prior Platform CI failure occurred at Chromium dependency installation. The workflow now uses the pinned matching Playwright Linux image. Chromium passed locally in that image after a clean npm install.
 - Public signup can be disabled after owner bootstrap. Redis-backed deployment-wide Copilot and training quotas complement existing workspace limits. An unauthenticated visitor still has the synthetic dashboard.
 - Recommended low-traffic planning range is USD 8–16 per month under the assumptions in the [cloud rollout guide](docs/DEPLOYMENT.md). Cloud provisioning, billing activation and public application deployment remain pending explicit authorization.
+
+## Strict zero-cost portfolio profile
+
+Added a separate lightweight Dockerfile and dependency list, with the existing full local Docker application retained. The free image publishes live deterministic retail workflows and a labeled historical model comparison. It supports closed, optional operator-only synthetic tool calling, while excluding cloud training, uploads, private vector retrieval and model binaries. The default public demo needs no database, Redis or Groq credential.
+
+Local constrained Docker measurement used the official Render Free resource limits of 512 MiB and 0.1 CPU. The image was 356,087,444 bytes. Uvicorn readiness was 34.38 seconds from container start. The public browser workflow passed with 75.94 MiB peak cgroup memory and 61.26 MiB in the Docker statistics sample. All 20 Python tests, two frontend tests and the Vite production build passed for this update.
+
+[Setup, limitations and official provider sources](docs/FREE_DEPLOYMENT.md). Hosted services and public URLs remain pending account authorization.
+
+The optional authenticated free-profile test also passed with local PostgreSQL and Redis and live Groq. Startup including migration was 51.15 seconds. The first directed inventory turn took 18.28 seconds and verified stock 178, reorder 242, the inventory tool and saved history. Peak memory was 117.63 MiB under the same quota.

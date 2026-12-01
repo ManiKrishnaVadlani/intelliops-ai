@@ -39,6 +39,8 @@ def limit_bucket(bucket, maximum, seconds=60):
 
 def limit_deployment(feature):
     setting = os.getenv("INTELLIOPS_" + feature.upper() + "_DAILY_LIMIT")
+    if os.getenv("INTELLIOPS_PROFILE") == "free":
+        setting = setting or "0"
     if setting is None or setting == "":
         return
     try:

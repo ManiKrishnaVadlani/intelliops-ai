@@ -351,3 +351,39 @@ def test_deployment_limits(monkeypatch):
         rate_limit.limit_deployment(category)
     assert exceeded.value.status_code == 429
     assert calls[0][-2:] == ("intelliops:rate:deployment:copilot", 86400)
+
+
+def test_free_portfolio_public_routes_without_services(monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "FREE_PORTFOLIO", True)
+    monkeypatch.setattr(main, "_portfolio_window", (0, 0))
+    monkeypatch.setenv("INTELLIOPS_PROFILE", "free")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    with TestClient(app) as client:
+        assert client.get("/api/v1/health").status_code == 200
+        assert (
+            client.get("/api/v1/datasets/demo/analytics").json()["observations"] == 2352
+        )
+        assert client.get("/api/v1/demo/benchmark").json()["classical"]["scores"]
+        assert client.post("/api/v1/auth/register").status_code == 403
+        assert client.post("/api/v1/datasets/demo/models").status_code == 403
+        disabled = client.post(
+            "/api/v1/documents", headers={"Origin": "http://127.0.0.1:5173"}
+        )
+        assert disabled.status_code == 403
+        assert (
+            disabled.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+        )
+        assert (
+            client.post(
+                "/api/v1/datasets/demo/copilot",
+                params={
+                    "product": "Trail Bottle",
+                    "store": "Central",
+                },
+                data={"question": "Forecast demand?"},
+            ).status_code
+            == 401
+        )

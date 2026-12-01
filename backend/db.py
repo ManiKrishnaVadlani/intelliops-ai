@@ -19,6 +19,9 @@ _engine = None
 
 def session():
     global _engine
+    if os.getenv("INTELLIOPS_PROFILE") == "free" and not os.getenv("DATABASE_URL"):
+        yield None
+        return
     if _engine is None:
         _engine = create_engine(database_url(), pool_pre_ping=True)
     with Session(_engine) as db:
