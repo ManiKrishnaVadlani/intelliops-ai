@@ -1,0 +1,34 @@
+name: Platform CI
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-password
+      JWT_SECRET: ci-only-signing-key-at-least-32-bytes
+      DATABASE_URL: postgresql+psycopg://intelliops:ci-only-password@127.0.0.1:5432/intelliops
+      REDIS_URL: redis://127.0.0.1:6379/0
+      INTELLIOPS_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: docker compose up -d --wait postgres redis
+      - run: pip install -r requirements-core.txt
+      - run: python -m alembic upgrade head
+      - run: python -m ruff check backend evaluation tests/test_platform.py
+      - run: python -m pytest -q
+      - run: npm ci && npm test && npm run build
+        working-directory: frontend
+      - run: npm exec -- playwright install --with-deps chromium
+        working-directory: frontend
+      - run: |
+          python -m uvicorn backend.main:app --port 8000 &
+          cd frontend
+          node node_modules/@playwright/test/cli.js test

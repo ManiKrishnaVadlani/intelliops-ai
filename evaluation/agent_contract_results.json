@@ -1,0 +1,26 @@
+{
+  "always-cheap": {
+    "tasks": 60,
+    "route_match": 60,
+    "valid_response": 60,
+    "evidence_contract": 60,
+    "fixture_tokens": 960,
+    "total_mock_gateway_ms": 23.38
+  },
+  "always-strong": {
+    "tasks": 60,
+    "route_match": 60,
+    "valid_response": 60,
+    "evidence_contract": 60,
+    "fixture_tokens": 960,
+    "total_mock_gateway_ms": 17.27
+  },
+  "auto": {
+    "tasks": 60,
+    "route_match": 60,
+    "valid_response": 60,
+    "evidence_contract": 60,
+    "fixture_tokens": 960,
+    "total_mock_gateway_ms": 16.8
+  }
+}

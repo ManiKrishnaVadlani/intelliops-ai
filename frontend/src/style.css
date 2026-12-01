@@ -1,0 +1,33 @@
+@import "tailwindcss";
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+.shell{--surface:#fff;--bg:#f2f6fa;--ink:#122334;--muted:#526476;--line:#dce5ed;min-height:100vh;display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--bg);color:var(--ink)}
+.dark{color-scheme:dark;--surface:#132335;--bg:#0d1926;--ink:#e5edf3;--muted:#a9bfce;--line:#2a4153}
+aside{background:#0c2436;color:#eef7fc;padding:25px 16px}
+.brand{font-weight:750;white-space:nowrap;margin-bottom:30px}
+.brand span{display:inline-grid;place-items:center;background:#47d6bc;color:#082721;border-radius:9px;width:34px;height:34px;margin-right:5px}
+nav{display:grid;gap:4px}
+nav a{padding:10px 12px;border-radius:8px;color:#b7cbd9;text-decoration:none}
+nav a.active{background:#1c4152;color:white}
+header{display:flex;align-items:end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:14px clamp(12px,4vw,44px);background:var(--surface)}
+main{max-width:1450px;margin:auto;padding:clamp(16px,4vw,44px)}
+h1{font-size:clamp(26px,4vw,38px);font-weight:760;line-height:1.25;margin:0 0 20px}
+h2{font-weight:700;font-size:18px;margin:0 0 14px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.stats strong{display:block;font-size:clamp(20px,4vw,32px);margin-top:6px}
+.stats span,label{color:var(--muted);font-size:13px;font-weight:600}
+label{display:grid;gap:4px}
+input,select,button{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:inherit;max-width:100%}
+button{cursor:pointer;font-weight:650}
+button:hover{border-color:#14a69a}
+button:disabled{opacity:.6;cursor:wait}
+.controls,.proposal,form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.controls{margin-bottom:12px}
+.proposal{border-bottom:1px solid var(--line);padding:8px 0;align-items:center}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:10px;white-space:nowrap}
+th{text-transform:capitalize;color:var(--muted)}
+[role=alert]{color:#bf452c;margin:10px 0}
+@media(max-width:720px){.shell{grid-template-columns:minmax(0,1fr)} aside{padding:12px}.brand{margin-bottom:8px}nav{display:flex;overflow:auto;white-space:nowrap}.stats{gap:5px}.stats section{padding:8px}}

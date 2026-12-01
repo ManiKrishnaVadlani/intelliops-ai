@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IntelliOps AI</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside>
+    <header class="brand"><span aria-hidden="true">IO</span> IntelliOps AI</header>
+    <nav aria-label="Workspace">
+      <button data-page="overview">Overview</button>
+      <button data-page="data">Datasets</button>
+      <button data-page="forecast">Forecast and models</button>
+      <button data-page="inventory">Inventory</button>
+      <button data-page="scenario">Scenario simulator</button>
+      <button data-page="anomalies">Anomalies</button>
+      <button data-page="copilot">Decision copilot</button>
+      <button data-page="knowledge">Knowledge base</button>
+      <button data-page="approvals">Approvals</button>
+    </nav>
+  </aside>
+  <main>
+    <div class="toolbar">
+      <label>Active dataset <select id="dataset"></select></label>
+      <button id="theme" aria-pressed="false">Dark theme</button>
+    </div>
+    <section id="page" aria-live="polite" aria-busy="true"></section>
+  </main>
+</body>
+</html>

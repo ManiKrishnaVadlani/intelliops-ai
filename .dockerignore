@@ -1,0 +1,11 @@
+.venv
+.worktmp
+.env
+.git
+frontend
+**/__pycache__
+*.db
+*.zip
+
+.pytest_cache
+.ruff_cache
